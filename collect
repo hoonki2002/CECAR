@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Record routing histories: run the real model on prompts and save the router logits of every decode step.
+# The histories are the training data of the ML cache policy (./train).
+
+MODEL_NAME=""
+DATASETS="triviaqa mbpp math gpqa humaneval"
+NUM_QUESTIONS="512"
+MAX_NEW_TOKENS="512"
+DEVICE_MAP="auto"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --model_name)     MODEL_NAME="${2:-}"; shift 2 ;;
+    --datasets)       DATASETS="${2:-}"; shift 2 ;;
+    --num_questions)  NUM_QUESTIONS="${2:-}"; shift 2 ;;
+    --max_new_tokens) MAX_NEW_TOKENS="${2:-}"; shift 2 ;;
+    --device_map)     DEVICE_MAP="${2:-}"; shift 2 ;;
+    *)
+      echo "Unknown argument: $1"
+      echo "Usage: ./collect --model_name <Qwen3_30B_A3B|DeepSeek_v2_Lite_Chat|OLMoE_1B_7B_0125_Instruct> [--datasets \"triviaqa mbpp math gpqa humaneval\"] [--num_questions 512] [--max_new_tokens 512] [--device_map auto]"
+      exit 1
+      ;;
+  esac
+done
+
+case "$MODEL_NAME" in
+  Qwen3_30B_A3B|OLMoE_1B_7B_0125_Instruct) TOP_K=8 ;;
+  DeepSeek_v2_Lite_Chat)                   TOP_K=6 ;;
+  *) echo "Usage: ./collect --model_name <Qwen3_30B_A3B|DeepSeek_v2_Lite_Chat|OLMoE_1B_7B_0125_Instruct> [...]"; exit 1 ;;
+esac
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "${SCRIPT_DIR}/Src/Train/src"
+
+# One run per dataset; the model is loaded again for each of them. --store_full_logits is required by ./train.
+for DS in $DATASETS; do
+  OUT="Routing_history/${MODEL_NAME}/${MODEL_NAME}_${DS}.pt"
+  if [[ -f "$OUT" ]]; then
+    echo "[SKIP] $OUT already exists (delete it to record it again)"
+    continue
+  fi
+  echo "[RUN]  ${MODEL_NAME} on ${DS}: ${NUM_QUESTIONS} prompts x ${MAX_NEW_TOKENS} decode steps"
+  python3 save_routing_logits.py \
+    --model "$MODEL_NAME" --dataset "$DS" \
+    --num_questions "$NUM_QUESTIONS" --max_new_tokens "$MAX_NEW_TOKENS" \
+    --top_k "$TOP_K" --device_map "$DEVICE_MAP" --store_full_logits
+done
+echo "[OK] routing histories are in Src/Train/src/Routing_history/${MODEL_NAME}/. Next: ./train --model_name ${MODEL_NAME} --mode train_only --train_ffn_model ML_CECAR"

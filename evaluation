@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ----------------------------------------
+# Args
+# ----------------------------------------
+SIM_MODEL=""
+TASKS=""
+CACHE_POLICY=""
+MODE=""
+BONUS_STRATEGY=""
+LIMIT=""
+LIMIT_START=""
+# Decoding (paper Sec. 5.1: temperature 0.7, top-p 0.95; --temperature 0 => greedy)
+TEMPERATURE="0.7"
+TOP_P="0.95"
+SEED="0"
+NO_RESUME=""
+MAX_NEW_TOKENS=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --simulation_model)
+      SIM_MODEL="${2:-}"; shift 2 ;;
+    --tasks)
+      TASKS="${2:-}"; shift 2 ;;
+    --cache_policy)
+      CACHE_POLICY="${2:-}"; shift 2 ;;
+    --mode)
+      MODE="${2:-}"; shift 2 ;;
+    --bonus_strategy)
+      BONUS_STRATEGY="${2:-}"; shift 2 ;;
+    --limit)
+      LIMIT="${2:-}"; shift 2 ;;
+    --limit_start)
+      LIMIT_START="${2:-}"; shift 2 ;;
+    --temperature)
+      TEMPERATURE="${2:-}"; shift 2 ;;
+    --top_p)
+      TOP_P="${2:-}"; shift 2 ;;
+    --seed)
+      SEED="${2:-}"; shift 2 ;;
+    --no_resume)
+      NO_RESUME=1; shift ;;
+    --max_new_tokens)
+      MAX_NEW_TOKENS="${2:-}"; shift 2 ;;
+    *)
+      echo "Unknown argument: $1"
+      echo "Usage: ./evaluation --simulation_model <MODEL> --tasks <TASKS> --cache_policy <POLICY> --mode <MODE> --bonus_strategy <STRATEGY> [--limit N] [--limit_start N] [--temperature T] [--top_p P] [--seed S] [--no_resume] [--max_new_tokens N]"
+      exit 1
+      ;;
+  esac
+done
+
+# ----------------------------------------
+# Required args check
+# ----------------------------------------
+if [[ -z "$SIM_MODEL" || -z "$TASKS" || -z "$CACHE_POLICY" || -z "$MODE" || -z "$BONUS_STRATEGY" ]]; then
+  echo "Usage: ./evaluation --simulation_model <MODEL> --tasks <TASKS> --cache_policy <POLICY> --mode <MODE> --bonus_strategy <STRATEGY> [--limit N] [--limit_start N] [--temperature T] [--top_p P] [--seed S] [--no_resume] [--max_new_tokens N]"
+  exit 1
+fi
+
+# ----------------------------------------
+# Paths
+# ----------------------------------------
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+EVAL_DIR="${SCRIPT_DIR}/Src/Evaluation"
+OPENCOMPASS_DIR="${SCRIPT_DIR}/Src/Evaluation/opencompass"
+REQ_FILE="${SCRIPT_DIR}/requirements.txt"
+
+if [[ ! -d "$EVAL_DIR" ]]; then
+  echo "Evaluation dir not found: $EVAL_DIR"
+  exit 1
+fi
+
+if [[ ! -f "${EVAL_DIR}/main.py" ]]; then
+  echo "main.py not found: ${EVAL_DIR}/main.py"
+  exit 1
+fi
+
+# ----------------------------------------
+# Pre: math500/gpqa need OpenCompass (installed once, see README "Installation")
+# ----------------------------------------
+TASKS_LC="$(echo "$TASKS" | tr '[:upper:]' '[:lower:]')"
+if [[ "$TASKS_LC" == *"math500"* || "$TASKS_LC" == *"gpqa"* ]]; then
+  if ! python3 -c "import opencompass" 2>/dev/null; then
+    echo "Error: OpenCompass is not installed. Run: pip install -e Src/Evaluation/opencompass"
+    exit 1
+  fi
+fi
+
+# ----------------------------------------
+# Auto-generated args
+# ----------------------------------------
+NON_EXPERT_MODEL_PATH="../Build/models/${SIM_MODEL}/non_expert"
+MODEL_PATH="../Build/models/${SIM_MODEL}/non_expert"
+EXPERT_PATH="../Build/models/${SIM_MODEL}/experts"
+FFN_MODEL_PATH="../Train/Trained_FFN/${SIM_MODEL}"
+
+# Learned cache policies (ML_CECAR / ML_FlashMoE): the ones trained with ./train are used; for Qwen3-30B-A3B the
+# policy shipped for the demo (Src/Demo/Pretrained_FFN) is the fallback. The other models must be trained first.
+if [[ "$CACHE_POLICY" == ML_* && ! -d "${SCRIPT_DIR}/Src/Train/Trained_FFN/${SIM_MODEL}/${CACHE_POLICY}" ]]; then
+  if [[ -d "${SCRIPT_DIR}/Src/Demo/Pretrained_FFN/${SIM_MODEL}/${CACHE_POLICY}" ]]; then
+    FFN_MODEL_PATH="../Demo/Pretrained_FFN/${SIM_MODEL}"
+  else
+    echo "Error: no trained ${CACHE_POLICY} models for ${SIM_MODEL} in Src/Train/Trained_FFN/${SIM_MODEL}/${CACHE_POLICY}."
+    echo "       Train them first, e.g.:  ./train --model_name ${SIM_MODEL} --mode train_only --train_ffn_model ${CACHE_POLICY}"
+    exit 1
+  fi
+fi
+MCMOE_THRESHOLD_PATH="./fiddler_model/MCMOE"
+
+SAFE_TASKS="${TASKS//[^a-zA-Z0-9._-]/_}"
+
+SAVE_GEN_PATH="results/${SIM_MODEL}_${CACHE_POLICY}_${SAFE_TASKS}_seed${SEED}.json"
+METRIC_OUT_PATH="results/${SIM_MODEL}_${CACHE_POLICY}_${SAFE_TASKS}_seed${SEED}_results.json"
+SIM_STATS_PATH="results/${SIM_MODEL}_${CACHE_POLICY}_${SAFE_TASKS}_seed${SEED}_simulation_stats.json"
+
+EXTRA_FLAGS=()
+
+# DeepSeek shared expert
+if [[ "$SIM_MODEL" == "DeepSeek_v2_Lite_Chat" ]]; then
+  EXTRA_FLAGS+=(--shared_expert_path "../Build/models/${SIM_MODEL}/shared_expert")
+fi
+
+# ----------------------------------------
+# Force topk_threshold (fixed policy)
+# - default: 4
+# - DeepSeek_v2_Lite_Chat: 3
+# ----------------------------------------
+TOPK_THRESHOLD_FIXED=4
+if [[ "$SIM_MODEL" == "DeepSeek_v2_Lite_Chat" ]]; then
+  TOPK_THRESHOLD_FIXED=3
+fi
+
+# Optional numeric args
+OPT_ARGS=()
+OPT_ARGS+=(--topk_threshold "$TOPK_THRESHOLD_FIXED")
+[[ -n "$LIMIT" ]] && OPT_ARGS+=(--limit "$LIMIT")
+[[ -n "$LIMIT_START" ]] && OPT_ARGS+=(--limit_start "$LIMIT_START")
+
+# ----------------------------------------
+# Run Evaluation
+# ----------------------------------------
+# Maximum number of newly generated (decoded) tokens: 2048 for every benchmark (as in the paper)
+if [[ -z "$MAX_NEW_TOKENS" ]]; then
+  MAX_NEW_TOKENS=2048
+fi
+DO_SAMPLE="$(awk -v t="$TEMPERATURE" 'BEGIN{print (t > 0) ? "true" : "false"}')"
+cd "$EVAL_DIR"
+
+python3 main.py \
+  --simulation_model "$SIM_MODEL" \
+  --tasks "$TASKS" \
+  --cache_policy "$CACHE_POLICY" \
+  --mode "$MODE" \
+  --bonus_strategy "$BONUS_STRATEGY" \
+  --non_expert_model "$NON_EXPERT_MODEL_PATH" \
+  --model "$MODEL_PATH" \
+  --expert_path "$EXPERT_PATH" \
+  --allow_code_execution \
+  --save_generations \
+  --save_generations_path "$SAVE_GEN_PATH" \
+  --metric_output_path "$METRIC_OUT_PATH" \
+  --simulation_stats_path "$SIM_STATS_PATH" \
+  --temperature "$TEMPERATURE" \
+  --top_p "$TOP_P" \
+  --top_k 0 \
+  --do_sample "$DO_SAMPLE" \
+  --seed "$SEED" \
+  ${NO_RESUME:+--resume false} \
+  --max_length_generation "$MAX_NEW_TOKENS" \
+  --ffn_model_path "$FFN_MODEL_PATH" \
+  --simulation_device_map cuda \
+  --mcmoe_threshold_path "$MCMOE_THRESHOLD_PATH" \
+  "${OPT_ARGS[@]}" \
+  "${EXTRA_FLAGS[@]}"
+
+cd "$SCRIPT_DIR"
+
+echo "[OK] evaluation finished: model=${SIM_MODEL}, tasks=${TASKS}, cache=${CACHE_POLICY}, topk_threshold=${TOPK_THRESHOLD_FIXED}, temperature=${TEMPERATURE}, top_p=${TOP_P}, seed=${SEED}, max_new_tokens=${MAX_NEW_TOKENS}"

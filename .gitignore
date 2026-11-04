@@ -1,0 +1,64 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Conda / venv
+.env
+.venv
+conda/
+miniconda/
+
+# HuggingFace / cache
+.cache/
+hf_cache/
+~/.cache/
+
+# PyTorch
+*.pth
+*.ckpt
+
+
+# OS
+.DS_Store
+Thumbs.db
+
+# ignore results outputs
+Src/Evaluation/results/*
+Src/Evaluation/outputs/default/*
+
+# but keep directory itself
+!Src/Evaluation/results/.gitkeep
+!Src/Evaluation/results/.gitignore
+!Src/Evaluation/outputs/default/.gitkeep
+!Src/Evaluation/outputs/default/.gitignore
+
+# Build / environment artifacts
+*.egg-info/
+*.log
+venv*/
+
+# Downloaded by ./build (large)
+Src/Train/src/Routing_history/
+Src/Build/models/
+
+# Run outputs
+Src/Inference/*/Results/
+Src/Train/Trained_FFN/*
+!Src/Train/Trained_FFN/.gitkeep
+Src/Train/Hitrate_Evaluation/
+
+# Generated per run by ./evaluation for gpqa/math500
+Src/Evaluation/opencompass/_temp_simulation_config*.py
+
+# Never publish: benchmark outputs, trained models, temporary run files
+Src/Evaluation/tmp/
+Src/Evaluation/outputs/*
+!Src/Evaluation/outputs/default/.gitkeep
+Src/Train/Pre_trained_FFN/
+Src/Train/Hitrate_Evaluation/
+Src/Evaluation/results/*
+!Src/Evaluation/results/.gitkeep
+
+# Demo scratch output
+Src/Demo/work/

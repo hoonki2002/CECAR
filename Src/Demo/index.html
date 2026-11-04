@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CECAR chat demo</title>
+<!-- KaTeX renders the LaTeX formulas that the model writes (needs an internet connection; without it the formulas stay as text) -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #6b7385; --line: #dfe3ea;
+    --on: #0f9d58; --off: #c0392b; --accent: #2f5bea; --user: #e8eefc; --bot: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171d; --panel: #1c2028; --text: #e6e9ef; --muted: #99a1b3; --line: #2c323d; --user: #243153; --bot: #1c2028; --on: #3ccf83; --off: #ff7a6b; --accent: #7d9bff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; height: 100vh; display: flex; }
+  aside { width: 300px; flex: none; background: var(--panel); border-right: 1px solid var(--line); padding: 14px; overflow-y: auto; }
+  main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  h1 { font-size: 18px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 8px; }
+  .box { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .switchrow { display: flex; align-items: center; justify-content: space-between; }
+  .modetext { font-weight: 700; font-size: 17px; }
+  .modetext.on { color: var(--on); } .modetext.off { color: var(--off); }
+  .desc { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+  .switch { position: relative; width: 52px; height: 28px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: var(--off); border-radius: 28px; cursor: pointer; transition: .2s; }
+  .slider:before { content: ""; position: absolute; width: 22px; height: 22px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+  input:checked + .slider { background: var(--on); } input:checked + .slider:before { transform: translateX(24px); }
+  input:disabled + .slider { opacity: .5; cursor: not-allowed; }
+  .chip { display: block; font-size: 12.5px; color: var(--muted); margin: 2px 0; }
+  .banner { font-size: 12.5px; border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; }
+  .banner.ok { background: rgba(15,157,88,.12); } .banner.warn { background: rgba(230,160,0,.18); }
+  .banner.dry { background: rgba(47,91,234,.12); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  td, th { text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--line); }
+  label.small { font-size: 12.5px; color: var(--muted); display: block; margin-bottom: 4px; }
+  input[type=number] { width: 90px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); }
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; font-weight: 600; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .msg { max-width: 780px; margin: 0 auto 14px; display: flex; flex-direction: column; }
+  .msg.user { align-items: flex-end; }
+  .bubble { border: 1px solid var(--line); border-radius: 14px; padding: 9px 14px; white-space: pre-wrap; word-wrap: break-word; max-width: 100%; }
+  .user .bubble { background: var(--user); } .bot .bubble { background: var(--bot); }
+  .bubble hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
+  .bubble .katex-display { margin: .4em 0; overflow-x: auto; overflow-y: hidden; }
+  .bubble code { background: rgba(127,127,127,.18); border-radius: 4px; padding: 0 4px; }
+  .bubble pre { background: rgba(127,127,127,.15); border-radius: 8px; padding: 8px 10px; overflow-x: auto; margin: 6px 0; white-space: pre; }
+  .meta { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+  .tag { font-weight: 700; } .tag.on { color: var(--on); } .tag.off { color: var(--off); }
+  .empty { color: var(--muted); text-align: center; margin-top: 18vh; }
+  footer { border-top: 1px solid var(--line); background: var(--panel); padding: 12px 8%; }
+  .inputrow { max-width: 780px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; }
+  textarea { flex: 1; resize: none; height: 54px; padding: 8px 10px; font: inherit; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
+  .tabs { display: flex; gap: 6px; padding: 10px 8% 0; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .tab { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 8px 14px; color: var(--muted); }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  #sqPresets button { font-size: 12.5px; padding: 3px 10px; }
+  .scroll { flex: 1; overflow-y: auto; padding: 22px 8%; }
+  .scroll[hidden], footer[hidden], #presets[hidden] { display: none; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+  @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+  .col { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 12px; min-width: 0; }
+  .col.on { border-top: 4px solid var(--on); } .col.off { border-top: 4px solid var(--off); }
+  .col h3 { margin: 0 0 4px; font-size: 15px; }
+  .out { white-space: pre-wrap; word-wrap: break-word; min-height: 150px; max-height: 260px; overflow-y: auto; font-size: 14px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 6px; }
+  .state { font-size: 12.5px; color: var(--muted); min-height: 18px; }
+  .sq textarea { width: 100%; height: 96px; margin-bottom: 8px; }
+  .sq .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .sq table { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .sq th { color: var(--muted); font-weight: 600; } .sq td.num, .sq th.num { text-align: right; }
+  .win { font-weight: 700; color: var(--on); }
+  #hardware { padding: 22px 8%; }
+  /* single question: the two answer boxes use the height of the window (and scroll inside when an answer is longer) */
+  #single:not([hidden]) { display: flex; flex-direction: column; }
+  #single > .hwwrap { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 1400px; min-height: 0; }
+  #single .cols { flex: 1; min-height: 360px; grid-template-rows: minmax(0, 1fr); margin-bottom: 12px; }
+  #single .col { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  #single .out { flex: 1; max-height: none; min-height: 0; }
+  #single textarea { flex: none; }
+  .out, .scroll, .bubble { position: relative; }   /* the hidden MathML of KaTeX is absolutely positioned: keep it inside, else the whole page gets a scrollbar */
+  .hwwrap { max-width: 900px; margin: 0 auto; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .cards .stack { display: flex; flex-direction: column; gap: 12px; }
+  .cards .stack .card { flex: 1; }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--panel); }
+  .card h3 { margin: 0 0 2px; font-size: 14px; } .card .big { font-size: 22px; font-weight: 700; }
+  .card .note { color: var(--muted); font-size: 12.5px; }
+  .bar { display: flex; height: 16px; border-radius: 8px; overflow: hidden; background: var(--line); margin: 8px 0 4px; }
+  .bar.tall { height: 30px; border-radius: 10px; }
+  .bar > div { height: 100%; }
+  :root { --c-vram: #2f5bea; --c-dram: #e0a100; --c-ssd: #8791a5; --c-lock: #7b4fd0; --c-use: #c0392b; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; margin: 6px 0; }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .cells { display: grid; grid-template-columns: repeat(32, 1fr); gap: 3px; margin: 10px 0 4px; }
+  .cells div { aspect-ratio: 1; border-radius: 3px; }
+  .hwwrap h2 { font-size: 16px; margin: 18px 0 6px; }
+  #status { max-width: 780px; margin: 0 auto 6px; font-size: 12px; color: var(--muted); min-height: 16px; }
+  @media (max-width: 760px) { body { flex-direction: column; height: auto; } aside { width: 100%; border-right: 0; border-bottom: 1px solid var(--line); } .scroll { padding: 16px; } .tabs { padding: 8px 16px 0; } footer { padding: 10px 16px; } }
+</style>
+</head>
+<body>
+<aside>
+  <h1>CECAR chat demo</h1>
+  <div class="sub" id="model">&nbsp;</div>
+  <div class="banner dry" id="dryrun" hidden>Dry run: answers and numbers are simulated, no model is loaded.</div>
+  <div class="banner" id="dram"></div>
+
+  <div class="box">
+    <div class="switchrow">
+      <div class="modetext on" id="modetext">CECAR ON</div>
+      <label class="switch"><input type="checkbox" id="cecar" checked><span class="slider"></span></label>
+    </div>
+    <div class="desc" id="modedesc" title="You can flip the switch at any point of the conversation; the next reply uses the chosen mode and the conversation continues (its KV cache is kept)."></div>
+  </div>
+
+  <div class="box">
+    <label class="small" for="cacheSize" id="cacheLabel">VRAM expert cache (experts per layer)</label>
+    <div class="switchrow">
+      <input type="range" id="cacheRange" min="8" max="64" value="24" style="flex:1">
+      <input type="number" id="cacheSize" value="24" min="8" max="64" step="1" style="width:70px">
+    </div>
+    <div class="desc" id="cacheDesc"></div>
+  </div>
+
+  <div class="box">
+    <span class="chip" id="chipCache" hidden></span>
+    <span class="chip" id="chipDram"></span>
+    <span class="chip" id="chipCtx"></span>
+  </div>
+
+  <div class="box">
+    <label class="small">Average over the replies of this tab (decode speed)</label>
+    <table>
+      <tr><th></th><th>replies</th><th>tokens/s</th><th>hit rate</th><th>SSD loads</th></tr>
+      <tr><td class="tag on">ON</td><td id="aOnN">0</td><td id="aOnT">-</td><td id="aOnH">-</td><td id="aOnF">-</td></tr>
+      <tr><td class="tag off">OFF</td><td id="aOffN">0</td><td id="aOffT">-</td><td id="aOffH">-</td><td id="aOffF">-</td></tr>
+    </table>
+    <div class="desc" id="speedup"></div>
+  </div>
+
+  <div class="box">
+    <label class="small" for="maxtok">Max new tokens per reply</label>
+    <div class="switchrow" style="gap:8px"><input type="number" id="maxtok" value="512" min="16" max="2048" step="16" style="width:90px"><button id="newchat">Clear this tab</button></div>
+  </div>
+</aside>
+
+<main>
+  <div class="tabs">
+    <button class="tab active" id="tabChat">Chat (conversation, KV cache kept)</button>
+    <button class="tab" id="tabSingle">Single question (ON vs OFF)</button>
+    <button class="tab" id="tabHw">Hardware</button>
+  </div>
+  <div class="scroll" id="chat"><div class="empty" id="empty">Say something. Flip CECAR ON/OFF at any point and compare the speed under every reply.</div></div>
+  <div class="scroll sq" id="single" hidden><div class="hwwrap">
+    <div class="note" style="color:var(--muted);font-size:13px;margin-bottom:8px">Type one question (or pick an example) and press Run. It is answered twice, one after the other:
+      first with CECAR ON, then with CECAR OFF (the expert cache is rebuilt for each), and the two results are shown side by side. Decoding is greedy, so the two runs differ only by CECAR.</div>
+    <div class="row" id="sqPresets"></div>
+    <textarea id="sqPrompt" placeholder="Type your own question here, or pick an example above (it is copied into this box and you can edit it)"></textarea>
+    <div class="row">
+      <button class="primary" id="sqRun">Run: CECAR ON, then OFF</button>
+      <button id="sqStop" disabled>Stop</button>
+      <span class="state" id="sqStatus"></span>
+    </div>
+    <div class="cols">
+      <div class="col on"><h3 class="tag on">CECAR ON</h3><div class="state" id="sqStateOn">waiting for a question</div><div class="out" id="sqOutOn"></div></div>
+      <div class="col off"><h3 class="tag off">CECAR OFF</h3><div class="state" id="sqStateOff">waiting for a question</div><div class="out" id="sqOutOff"></div></div>
+    </div>
+    <table id="sqSummary" hidden>
+      <tr><th>Decode result</th><th class="num tag on">CECAR ON</th><th class="num tag off">CECAR OFF</th><th class="num">ON vs OFF</th></tr>
+    </table>
+    <h2 id="sqHistTitle" hidden>History</h2>
+    <table id="sqHist" hidden>
+      <tr><th>#</th><th>Question</th><th class="num">tokens/s ON</th><th class="num">tokens/s OFF</th><th class="num">speed-up</th><th class="num">SSD loads ON / OFF</th></tr>
+    </table>
+  </div></div>
+  <div class="scroll" id="hardware" hidden><div class="hwwrap" id="hwbody">Measuring ...</div></div>
+  <footer id="footer">
+    <div id="status"></div>
+    <div class="inputrow">
+      <textarea id="prompt" placeholder="Type a message (Enter to send, Shift+Enter for a new line)"></textarea>
+      <button class="primary" id="send">Send</button>
+      <button id="stop" disabled>Stop</button>
+    </div>
+  </footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let messages = [];            // the conversation of the Chat tab, as sent to the server
+let statsBy = { chat: [], single: [] };   // one entry per finished reply, per tab
+let view = "chat", presets = [];
+let controller = null, busy = false, busyView = null, maxContext = 0, kvGb = 0;
+let hwTimer = null;
+const box = () => $("chat");
+
+function renderMode() {
+  const on = $("cecar").checked;
+  $("modetext").textContent = on ? "CECAR ON" : "CECAR OFF";
+  $("modetext").className = "modetext " + (on ? "on" : "off");
+  $("modedesc").textContent = on
+    ? "Learned cache policy + cache-aware routing: experts that are already in the VRAM cache are favoured, and rarely needed ones are skipped."
+    : "Conventional offloading: exact top-k routing and an LRU cache. Every expert the router asks for is loaded from the SSD if it is not cached.";
+}
+$("cecar").addEventListener("change", renderMode);
+
+// a tiny, safe renderer: escapes HTML, then handles ``` blocks, `code` and **bold**
+function render(text) {
+  const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return esc(text).split("```").map((part, i) => {
+    if (i % 2) return "<pre>" + part.replace(/^[^\n]*\n/, "") + "</pre>";
+    return part.replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+               .replace(/^#{1,4} +(.+)$/gm, "<b>$1</b>").replace(/^ *(-{3,}|\*{3,}) *$/gm, "<hr>");
+  }).join("");
+}
+
+function addMessage(role, text) {
+  $("empty").hidden = true;
+  const wrap = document.createElement("div");
+  wrap.className = "msg " + (role === "user" ? "user" : "bot");
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  bubble.innerHTML = render(text);
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  wrap.append(bubble, meta);
+  box().appendChild(wrap);
+  jumpToEnd(box());                      // a new message: show it (the reader can scroll up again while it is written)
+  return { bubble, meta };
+}
+
+// the formulas change the height when they are typeset (and the fonts arrive later): keep the end of the answer in view
+function watchScroll(el) {              // el._follow: is the reader at the end? Only the reader's own scrolling changes it (the text growing does not)
+  if (el._follow !== undefined) return;
+  el._follow = true;
+  let userUntil = 0, dragging = false;
+  const mark = () => { userUntil = Date.now() + 700; };
+  ["wheel", "touchmove", "keydown"].forEach(t => el.addEventListener(t, mark, { passive: true }));
+  el.addEventListener("mousedown", () => { dragging = true; mark(); });
+  window.addEventListener("mouseup", () => { dragging = false; });
+  el.addEventListener("scroll", () => {
+    if (dragging || Date.now() < userUntil) el._follow = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  }, { passive: true });
+  if (window.ResizeObserver)             // the box got smaller (e.g. the result table appeared below it): keep the end in view
+    new ResizeObserver(() => { if (el._follow !== false) el.scrollTop = el.scrollHeight; }).observe(el);
+}
+function followEnd(el) { watchScroll(el); if (el._follow) el.scrollTop = el.scrollHeight; }
+function jumpToEnd(el) { watchScroll(el); el._follow = true; el.scrollTop = el.scrollHeight; }
+
+function keepBottom(el) {
+  const down = () => { if (el._follow !== false) el.scrollTop = el.scrollHeight; };
+  down(); requestAnimationFrame(down); setTimeout(down, 300); setTimeout(down, 1000);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(down);
+}
+
+function renderMath(el) {
+  if (typeof renderMathInElement !== "function") return;      // KaTeX not loaded (offline): keep the plain text
+  try {
+    renderMathInElement(el, { throwOnError: false, delimiters: [
+      { left: "$$", right: "$$", display: true }, { left: "\\[", right: "\\]", display: true },
+      { left: "\\(", right: "\\)", display: false }, { left: "$", right: "$", display: false } ] });
+  } catch (e) { /* keep the plain text */ }
+}
+
+const fmt = x => (x >= 100 ? x.toFixed(0) : x.toFixed(1));
+const pct = (a, b) => (b ? 100 * a / b : 0);
+
+async function loadHardware() {
+  let h;
+  try { h = await (await fetch("/api/hardware")).json(); } catch (e) { return; }
+  const g = h.gpu, d = h.dram, ssd = h.ssd, pl = h.placement, n = h.n_experts;
+  const expertsGb = h.experts_total_gb;
+  const locked = d.locked_gb, other = Math.max(0, d.total_gb - d.available_gb - locked);
+  const limited = d.available_gb < 0.25 * expertsGb;
+  const gpuCard = g ? `
+    <div class="card"><h3>GPU memory (VRAM)</h3><div class="big">${fmt(g.total_gb)} GB</div>
+      <div class="note">${g.name}</div>
+      <div class="note" style="margin-top:8px">Budget (expert cache size ${h.cache_per_layer} per layer)</div>
+      <div class="bar tall"><div style="width:${pct(h.vram_base_gb, g.total_gb)}%;background:var(--c-ssd)"></div>
+        <div style="width:${pct(Math.min(h.cache_gb, Math.max(0, g.total_gb - h.vram_base_gb)), g.total_gb)}%;background:var(--c-vram)"></div></div>
+      <div class="legend"><span><i style="background:var(--c-ssd)"></i>model without experts ${fmt(h.vram_base_gb)} GB</span>
+        <span><i style="background:var(--c-vram)"></i>expert cache budget ${fmt(h.cache_gb)} GB</span>
+        <span><i style="background:var(--line)"></i>left ${fmt(Math.max(0, g.total_gb - h.vram_base_gb - h.cache_gb))} GB (activations and the conversation KV cache need about ${h.vram_reserve_gb} GB)</span></div>
+      <div class="note" style="margin-top:8px">In use now</div>
+      <div class="bar"><div style="width:${pct(g.used_gb, g.total_gb)}%;background:var(--c-vram)"></div></div>
+      <div class="legend"><span><i style="background:var(--c-vram)"></i>${fmt(g.used_gb)} GB used</span>
+        <span>free ${fmt(Math.max(0, g.total_gb - g.used_gb))} GB</span></div>
+      <div class="note">The expert cache fills while you chat, so the usage grows towards the budget. Move the slider on the left at any time, also while a reply is being written: the new size is applied before the next token.</div></div>`
+    : `<div class="card"><h3>GPU memory (VRAM)</h3><div class="note">nvidia-smi is not available, so the GPU could not be measured. The expert cache is still ${h.cache_per_layer} experts per layer (${fmt(h.cache_gb)} GB).</div></div>`;
+  const dramCard = `
+    <div class="card"><h3>Host memory (DRAM)</h3><div class="big">${fmt(d.total_gb)} GB</div>
+      <div class="note">${limited ? "limited by lock_dram.py" : "NOT limited"}</div>
+      <div class="bar"><div style="width:${pct(locked, d.total_gb)}%;background:var(--c-lock)"></div>
+        <div style="width:${pct(other, d.total_gb)}%;background:var(--c-use)"></div>
+        <div style="width:${pct(d.available_gb, d.total_gb)}%;background:var(--c-dram)"></div></div>
+      <div class="legend"><span><i style="background:var(--c-lock)"></i>locked ${fmt(locked)} GB</span>
+        <span><i style="background:var(--c-use)"></i>programs ${fmt(other)} GB</span>
+        <span><i style="background:var(--c-dram)"></i>available to the OS cache ${fmt(d.available_gb)} GB</span></div>
+      <div class="note">${limited ? "Only the part marked available can hold expert files in the OS page cache." :
+        "The OS can keep most expert files in RAM, so expert loads are fast and CECAR ON/OFF look alike. Run lock_dram.py."}</div></div>`;
+  const ssdCard = ssd ? `
+    <div class="card"><h3>Disk (SSD) with the expert files</h3><div class="big">${fmt(ssd.total_gb)} GB</div>
+      <div class="bar"><div style="width:${pct(expertsGb, ssd.total_gb)}%;background:var(--c-ssd)"></div>
+        <div style="width:${pct(ssd.total_gb - ssd.free_gb - expertsGb, ssd.total_gb)}%;background:var(--c-use);opacity:.55"></div></div>
+      <div class="legend"><span><i style="background:var(--c-ssd)"></i>expert files ${fmt(expertsGb)} GB</span>
+        <span>free ${fmt(ssd.free_gb)} GB</span></div>
+      <div class="note">All ${n.toLocaleString()} experts (${h.expert_mb} MB each) are stored here.</div></div>` : "";
+
+  const cells = (k, cls) => `<div style="background:var(${cls})"></div>`.repeat(k);
+  const per = h.experts_per_layer, cv = h.cache_per_layer;
+  const dr = Math.round((per - cv) * pl.dram / Math.max(1, pl.dram + pl.ssd)), sd = per - cv - dr;
+  $("hwbody").innerHTML = `
+    <div class="cards">${gpuCard}<div class="stack">${dramCard}${ssdCard}</div></div>
+    <h2>Where do the ${n.toLocaleString()} experts live?</h2>
+    <div class="bar tall">
+      <div style="width:${pct(pl.vram, n)}%;background:var(--c-vram)"></div>
+      <div style="width:${pct(pl.dram, n)}%;background:var(--c-dram)"></div>
+      <div style="width:${pct(pl.ssd, n)}%;background:var(--c-ssd)"></div></div>
+    <div class="legend">
+      <span><i style="background:var(--c-vram)"></i>VRAM expert cache: ${pl.vram.toLocaleString()} (${fmt(pct(pl.vram, n))}%) - fast</span>
+      <span><i style="background:var(--c-dram)"></i>could sit in the DRAM page cache: at most ${pl.dram.toLocaleString()} (${fmt(pct(pl.dram, n))}%)</span>
+      <span><i style="background:var(--c-ssd)"></i>read from the SSD: ${pl.ssd.toLocaleString()} (${fmt(pct(pl.ssd, n))}%) - slow</span></div>
+    <div class="note" style="color:var(--muted);font-size:13px">${pl.ssd > n / 2
+        ? `Most experts have to be read from the SSD (${fmt(pct(pl.ssd, n))}% of them with the current DRAM limit).`
+        : `With this much free DRAM the OS can keep most expert files in RAM (${fmt(pct(pl.dram, n))}% fit), so only ${fmt(pct(pl.ssd, n))}% have to come from the SSD and loads are fast: CECAR on and off will feel alike. Lock the DRAM to see the difference.`}
+      Only ${h.cache_per_layer} of the ${per} experts of each layer are in VRAM at a time, and a token that needs another expert has to
+      wait for it to be loaded. CECAR keeps the experts that are likely to be needed in VRAM and prefers them when routing, so fewer loads are needed.</div>
+    <h2>One layer (${per} experts)</h2>
+    <div class="cells">${cells(cv, "--c-vram")}${cells(dr, "--c-dram")}${cells(sd, "--c-ssd")}</div>
+    <div class="note" style="color:var(--muted);font-size:12.5px">Illustration of the proportions for one layer. Which experts are in VRAM changes with every token;
+      the DRAM share is the best case (the OS decides what its page cache keeps), the real split is visible as the SSD loads under each reply.</div>`;
+}
+
+const cacheSize = () => parseInt($("cacheSize").value || "24");
+function cacheText(extra) {
+  const n = cacheSize(), gb = (n * 48 * (hwExpertMb || 9.4) / 1024).toFixed(1);
+  $("cacheDesc").textContent = `${n} per layer (${(100 * n / 128).toFixed(0)}% of 128), about ${gb} GB VRAM` + (extra ? ` - ${extra}` : "");
+  $("cacheLabel").title = `Default ${cacheDefault}; the largest value is what this GPU holds (at most half of the experts). You can move it at any time, `
+    + `also while a reply is being written: it is applied before the next token, the experts already in the cache stay and a smaller size drops the extra ones. `
+    + `The conversation KV cache grows with the chat (up to ${maxContext} tokens, about ${kvGb} GB at the end, inside the reserve).`;
+  $("cacheDesc").title = $("cacheLabel").title;
+}
+function showCache(applied) { cacheText(applied ? "" : "applying ..."); }
+function setCache(v, applied) {
+  v = Math.max(cacheMin, Math.min(cacheMax, parseInt(v) || cacheDefault));
+  $("cacheSize").value = v; $("cacheRange").value = v; showCache(applied);
+}
+let cacheMin = 8, cacheMax = 64, cacheDefault = 24, hwExpertMb = 9.4;
+let cacheTimer = null;
+function pushCache() {                   // tell the server; while a reply runs it is applied between two tokens
+  clearTimeout(cacheTimer);
+  cacheTimer = setTimeout(async () => {
+    try {
+      const r = await (await fetch("/api/cache-size", { method: "POST", headers: { "Content-Type": "application/json" },
+                                                         body: JSON.stringify({ cache_size: cacheSize() }) })).json();
+      if (r.applied) showCache(true); else cacheText("applies within a few tokens");
+    } catch (e) { /* the next reply sends the size again */ }
+  }, 250);
+}
+$("cacheRange").oninput = () => { setCache($("cacheRange").value, false); pushCache(); };
+$("cacheSize").onchange = () => { setCache($("cacheSize").value, false); pushCache(); };
+
+function avg(list, f) { return list.length ? list.reduce((a, s) => a + f(s), 0) / list.length : NaN; }
+function updateAverages() {
+  const stats = statsBy[view] || [];
+  const on = stats.filter(s => s.cecar), off = stats.filter(s => !s.cecar);
+  const set = (p, l) => {
+    $(p + "N").textContent = l.length;
+    $(p + "T").textContent = l.length ? avg(l, s => s.tokens_per_s).toFixed(2) : "-";
+    $(p + "H").textContent = l.length ? (100 * avg(l, s => s.hit_rate)).toFixed(1) + "%" : "-";
+    $(p + "F").textContent = l.length ? Math.round(avg(l, s => s.experts_fetched)).toLocaleString() : "-";
+  };
+  set("aOn", on); set("aOff", off);
+  $("speedup").textContent = on.length && off.length
+    ? `CECAR ON is ${(avg(on, s => s.tokens_per_s) / avg(off, s => s.tokens_per_s)).toFixed(2)}x faster in decoding (over the replies of this tab).`
+    : "Send replies in both modes to compare.";
+}
+
+async function init() {
+  renderMode(); updateAverages();
+  const info = await (await fetch("/api/info")).json();
+  maxContext = info.max_context_tokens; kvGb = info.kv_gb;
+  $("model").textContent = info.model + " with expert offloading";
+  $("dryrun").hidden = !info.dry_run;
+  cacheMin = info.cache_min; cacheMax = info.cache_max; cacheDefault = info.cache_default;
+  $("cacheRange").min = $("cacheSize").min = cacheMin; $("cacheRange").max = $("cacheSize").max = cacheMax;
+  hwExpertMb = info.expert_mb;
+  setCache(info.cache_size, true);
+  const d = info.dram;
+  $("dram").textContent = d.message;
+  $("dram").className = "banner " + (d.limited ? "ok" : "warn");
+  $("chipDram").textContent = "DRAM available to the OS cache: " + d.mem_available_gb + " GB (locked: " + d.mlocked_gb + " GB)";
+  $("chipCtx").textContent = "Conversation in the KV cache: 0 / " + maxContext + " tokens";
+  presets = info.presets;
+  const marks = [];
+  const unmark = () => marks.forEach(m => m.classList.remove("sel"));
+  presets.forEach(pr => {
+    const b = document.createElement("button");
+    b.textContent = pr.name; marks.push(b);
+    b.onclick = () => { unmark(); b.classList.add("sel"); $("sqPrompt").value = pr.prompt; $("sqPrompt").focus(); };
+    $("sqPresets").appendChild(b);
+  });
+  const clear = document.createElement("button");
+  clear.textContent = "Clear"; clear.onclick = () => { unmark(); $("sqPrompt").value = ""; $("sqPrompt").focus(); };
+  $("sqPresets").appendChild(clear);
+  $("sqPrompt").addEventListener("input", unmark);                 // typing your own text drops the example highlight
+}
+
+function setView(v) {
+  if (busy && v !== "hardware" && v !== busyView) return;      // while a reply is written only the running tab and the Hardware tab can be shown
+  view = v;
+  $("tabChat").classList.toggle("active", v === "chat"); $("tabSingle").classList.toggle("active", v === "single");
+  $("tabHw").classList.toggle("active", v === "hardware");
+  $("chat").hidden = v !== "chat"; $("single").hidden = v !== "single"; $("hardware").hidden = v !== "hardware";
+  $("footer").hidden = v !== "chat";
+  $("cecar").disabled = v === "single" || busy;
+  clearInterval(hwTimer);
+  if (v === "hardware") { loadHardware(); hwTimer = setInterval(loadHardware, 2000); return; }
+  updateAverages();
+}
+
+async function send() {
+  const text = $("prompt").value.trim();
+  if (!text || busy) return;
+  busy = true; busyView = view;
+  $("prompt").value = "";
+  $("send").disabled = true; $("stop").disabled = false; $("cecar").disabled = true;
+  const cecar = $("cecar").checked;
+  const myBox = box();
+  messages.push({ role: "user", content: text });
+  addMessage("user", text);
+  const bot = addMessage("bot", "");
+  let reply = "", finished = false;
+  controller = new AbortController();
+  try {
+    const resp = await fetch("/api/generate", {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
+      body: JSON.stringify({ messages, cecar, cache_size: cacheSize(), max_new_tokens: parseInt($("maxtok").value || "512") })
+    });
+    if (!resp.ok) {
+      $("status").textContent = (await resp.json()).error || "error";
+      bot.bubble.textContent = "(not sent)";
+      return;
+    }
+    const reader = resp.body.getReader(), dec = new TextDecoder(); let buf = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 2);
+        if (!line.startsWith("data:")) continue;
+        const ev = JSON.parse(line.slice(5));
+        if (ev.type === "token") {
+          reply += ev.text; bot.bubble.innerHTML = render(reply);
+          followEnd(myBox);
+        } else if (ev.type === "status") {
+          $("status").textContent = ev.text;
+        } else if (ev.type === "error") {
+          $("status").textContent = "Error: " + ev.text;
+        } else if (ev.type === "done") {
+          finished = true;
+          renderMath(bot.bubble);
+          keepBottom(myBox);
+          const s = ev.stats; statsBy.chat.push(s);
+          $("status").textContent = "";
+          const tag = `<span class="tag ${s.cecar ? "on" : "off"}">CECAR ${s.cecar ? "ON" : "OFF"}</span>`;
+          bot.meta.innerHTML = `${tag} · ${s.tokens} tokens · ${s.tokens_per_s.toFixed(2)} tokens/s · hit rate ${(100 * s.hit_rate).toFixed(1)}% · ` +
+            `${s.experts_fetched.toLocaleString()} experts from SSD (${(s.ssd_mb / 1024).toFixed(2)} GB) · ` +
+            `read ${s.prompt_tokens} new prompt tokens in ${s.prefill_s.toFixed(1)} s` +
+            (s.kv_reused ? " (KV cache reused)" : " (conversation read from the start)") +
+            (s.dropped_messages ? ` · ${s.dropped_messages} oldest messages dropped` : "") +
+            ` · cache ${s.cache_size_start === s.cache_size_end ? s.cache_size_end : s.cache_size_start + " -> " + s.cache_size_end}/layer`;
+          $("chipCtx").textContent = `Conversation in the KV cache: ${s.context_tokens} / ${maxContext} tokens`;
+          updateAverages();
+        }
+      }
+    }
+  } catch (e) {
+    $("status").textContent = e.name === "AbortError" ? "Stopped." : "Error: " + e;
+  } finally {
+    if (reply && !finished) renderMath(bot.bubble);              // a stopped answer
+    // keep the turn in the conversation if anything was answered; otherwise forget the question
+    if (reply || finished) messages.push({ role: "assistant", content: reply || "..." });
+    else { messages.pop(); bot.bubble.textContent = "(no answer)"; }
+    busy = false; controller = null;
+    $("send").disabled = false; $("stop").disabled = true; $("cecar").disabled = false; showCache(true);
+    $("prompt").focus();
+  }
+}
+
+let sqRuns = [];
+
+// one request to the server; streams the answer into outEl and returns the statistics (null if nothing finished)
+async function streamOne(messagesToSend, cecar, outEl, onStatus, signal) {
+  jumpToEnd(outEl);
+  const resp = await fetch("/api/generate", {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal,
+    body: JSON.stringify({ messages: messagesToSend, cecar, greedy: true, cache_size: cacheSize(), max_new_tokens: parseInt($("maxtok").value || "512") })
+  });
+  if (!resp.ok) throw new Error((await resp.json()).error || "error");
+  const reader = resp.body.getReader(), dec = new TextDecoder(); let buf = "", text = "", stats = null;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 2);
+      if (!line.startsWith("data:")) continue;
+      const ev = JSON.parse(line.slice(5));
+      if (ev.type === "token") { text += ev.text; outEl.innerHTML = render(text); followEnd(outEl); }
+      else if (ev.type === "status") onStatus(ev.text);
+      else if (ev.type === "error") throw new Error(ev.text);
+      else if (ev.type === "done") stats = ev.stats;
+    }
+  }
+  renderMath(outEl);
+  keepBottom(outEl);
+  return stats;
+}
+
+function sqStatsLine(s) {
+  return `${s.tokens} tokens · <b>${s.tokens_per_s.toFixed(2)} tokens/s</b> · hit rate ${(100 * s.hit_rate).toFixed(1)}% · ` +
+         `${s.experts_fetched.toLocaleString()} experts from SSD (${(s.ssd_mb / 1024).toFixed(2)} GB) · prompt read in ${s.prefill_s.toFixed(1)} s`;
+}
+
+function sqSummarize(q, on, off) {
+  const rows = [
+    ["Decode speed (tokens/s)", on.tokens_per_s.toFixed(2), off.tokens_per_s.toFixed(2), on.tokens_per_s / off.tokens_per_s, true, x => x.toFixed(2) + "x faster"],
+    ["Cache hit rate", (100 * on.hit_rate).toFixed(1) + "%", (100 * off.hit_rate).toFixed(1) + "%", on.hit_rate - off.hit_rate, true, x => (x >= 0 ? "+" : "") + (100 * x).toFixed(1) + " pts"],
+    ["Experts loaded from SSD", on.experts_fetched.toLocaleString(), off.experts_fetched.toLocaleString(), off.experts_fetched ? on.experts_fetched / off.experts_fetched : NaN, false, x => (100 * (1 - x)).toFixed(0) + "% fewer"],
+    ["Data read from SSD", (on.ssd_mb / 1024).toFixed(2) + " GB", (off.ssd_mb / 1024).toFixed(2) + " GB", off.ssd_mb ? on.ssd_mb / off.ssd_mb : NaN, false, x => (100 * (1 - x)).toFixed(0) + "% less"],
+    ["Generated tokens", on.tokens, off.tokens, NaN, true, () => "(answers differ, so lengths differ)"],
+  ];
+  const t = $("sqSummary");
+  t.querySelectorAll("tr:not(:first-child)").forEach(r => r.remove());
+  rows.forEach(([name, a, b, r, higherBetter, f]) => {
+    const tr = document.createElement("tr");
+    const good = isNaN(r) ? false : (higherBetter ? (name.startsWith("Cache") ? r > 0 : r > 1) : r < 1);
+    tr.innerHTML = `<td>${name}</td><td class="num">${a}</td><td class="num">${b}</td><td class="num ${good ? "win" : ""}">${isNaN(r) ? f(r) : f(r)}</td>`;
+    t.appendChild(tr);
+  });
+  t.hidden = false;
+  const n = sqRuns.length + 1; sqRuns.push(q);
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td>${n}</td><td>${q.replace(/</g, "&lt;").slice(0, 60)}${q.length > 60 ? "..." : ""}</td><td class="num">${on.tokens_per_s.toFixed(2)}</td>` +
+                 `<td class="num">${off.tokens_per_s.toFixed(2)}</td><td class="num">${(on.tokens_per_s / off.tokens_per_s).toFixed(2)}x</td>` +
+                 `<td class="num">${on.experts_fetched.toLocaleString()} / ${off.experts_fetched.toLocaleString()}</td>`;
+  $("sqHist").appendChild(tr.cloneNode(true)); $("sqHist").hidden = false; $("sqHistTitle").hidden = false;
+}
+
+async function runCompare() {
+  const q = $("sqPrompt").value.trim();
+  if (!q || busy) return;
+  busy = true; busyView = view; controller = new AbortController();
+  $("sqRun").disabled = true; $("sqStop").disabled = false;
+  $("sqSummary").hidden = true;
+  const res = {};
+  try {
+    for (const [cecar, key, name] of [[true, "On", "ON"], [false, "Off", "OFF"]]) {
+      $("sqOut" + key).textContent = ""; $("sqState" + key).textContent = "waiting ...";
+    }
+    for (const [cecar, key, name] of [[true, "On", "ON"], [false, "Off", "OFF"]]) {
+      $("sqStatus").textContent = `Running with CECAR ${name} (${cecar ? 1 : 2} of 2) ...`;
+      $("sqState" + key).textContent = "running ...";
+      const s = await streamOne([{ role: "user", content: q }], cecar, $("sqOut" + key), t => { $("sqState" + key).textContent = t; }, controller.signal);
+      if (!s) throw new Error("no result");
+      res[key] = s; s.question = q; statsBy.single.push(s);
+      $("sqState" + key).innerHTML = sqStatsLine(s);
+    }
+    $("sqStatus").textContent = "Done.";
+    sqSummarize(q, res.On, res.Off);
+  } catch (e) {
+    $("sqStatus").textContent = e.name === "AbortError" ? "Stopped." : "Error: " + e.message;
+    for (const key of ["On", "Off"]) if (!res[key]) $("sqState" + key).textContent = "not finished";
+  } finally {
+    busy = false; controller = null;
+    $("sqRun").disabled = false; $("sqStop").disabled = true;
+    updateAverages();
+  }
+}
+$("sqRun").onclick = runCompare;
+$("sqStop").onclick = () => { if (controller) controller.abort(); };
+
+function newChat() {
+  if (busy) return;
+  if (view === "chat") {
+    box().querySelectorAll(".msg").forEach(n => n.remove());
+    statsBy.chat = []; messages = []; $("status").textContent = ""; $("empty").hidden = false;
+    $("chipCtx").textContent = "Conversation in the KV cache: 0 / " + maxContext + " tokens";
+  } else if (view === "single") {
+    statsBy.single = []; sqRuns = [];
+    ["On", "Off"].forEach(m => { $("sqOut" + m).textContent = ""; $("sqState" + m).textContent = "waiting for a question"; });
+    ["sqSummary", "sqHist", "sqHistTitle"].forEach(id => $(id).hidden = true);
+    $("sqHist").querySelectorAll("tr:not(:first-child)").forEach(r => r.remove());
+    $("sqStatus").textContent = "";
+  }
+  updateAverages();
+}
+$("tabChat").onclick = () => setView("chat");
+$("tabHw").onclick = () => setView("hardware");
+$("tabSingle").onclick = () => setView("single");
+
+$("send").onclick = send;
+$("stop").onclick = () => { if (controller) controller.abort(); };
+$("newchat").onclick = newChat;
+$("prompt").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+});
+init();
+</script>
+</body>
+</html>
