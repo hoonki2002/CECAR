@@ -79,9 +79,16 @@ The model is loaded once (a few seconds on a fast SSD). The page has three tabs:
 
 **Hardware** (before and after limiting the DRAM):
 
-| DRAM not limited | DRAM limited with `lock_dram.py` |
-|---|---|
-| ![Hardware tab, DRAM not limited](docs/demo_hardware_before_lock.png) | ![Hardware tab, DRAM limited](docs/demo_hardware_after_lock.png) |
+<table>
+  <tr>
+    <th width="50%">DRAM not limited</th>
+    <th width="50%">DRAM limited with <code>lock_dram.py</code></th>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/demo_hardware_before_lock.png" alt="Hardware tab, DRAM not limited" width="100%"></td>
+    <td width="50%"><img src="docs/demo_hardware_after_lock.png" alt="Hardware tab, DRAM limited" width="100%"></td>
+  </tr>
+</table>
 
 ## 1. Setup
 
