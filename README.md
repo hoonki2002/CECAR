@@ -2,7 +2,11 @@
 
 Official code for the NeurIPS 2026 paper **"CECAR: Cache & Expert Co-Aware Routing Accelerates On-Device Inference of MoE LLMs"**.
 
-<!-- TODO: add the paper link (arXiv / OpenReview) here. -->
+[[Paper](https://arxiv.org/abs/2611.20119)] [[NeurIPS Poster](https://neurips.cc/virtual/2026/loc/paris/poster/152287)]
+
+> **Note on collaboration.** This codebase was developed jointly by
+> [Byeongju Kim](https://github.com/kbj2057) and [Hoonki Lee](https://github.com/hoonki2002).
+> Please see the paper for the full author list and contributions.
 
 ## Overview
 
