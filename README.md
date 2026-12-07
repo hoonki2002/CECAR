@@ -103,7 +103,11 @@ Do the set-up of the demo section above (installation and `./build`).
 
 ### On a Mac (Apple silicon)
 
-`./inference` also runs on Apple silicon, on the GPU (PyTorch's MPS backend) or on the CPU. Install the default PyTorch wheel (`pip install torch`, no CUDA index URL), then `pip install -r requirements.txt`, then run `./build` as above (`Src/Build/Decompose_moe_model_repo.py --model_name <model>` if you skip OpenCompass).
+`./inference` also runs on Apple silicon, on the GPU (PyTorch's MPS backend) or on the CPU. Install the default PyTorch wheel (`pip install torch`, no CUDA index URL), then `pip install -r requirements.txt`, then split the model. `./build` loads the whole model into memory (about 57 GB for Qwen3-30B-A3B); on a machine with less, split it one tensor at a time (a few GB, same files):
+
+```bash
+cd Src/Build && python Decompose_low_memory.py --model_name Qwen3_30B_A3B    # or OLMoE_1B_7B_0125_Instruct
+```
 
 The device is CUDA if present, then MPS, then the CPU; set `CECAR_DEVICE` (`cuda`, `mps` or `cpu`) to choose. On an M5 with 24 GB (OLMoE-1B-7B, `humaneval` problem 0, 128 tokens, `--temperature 0`):
 
