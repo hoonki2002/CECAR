@@ -11,6 +11,7 @@ from torch.nn.utils.rnn import pad_sequence
 import transformers
 
 from utils_cache import CachePolicyWrapper
+from device import DEVICE
 
 # -----------------------------------------------------------------------------
 # Logging / warnings
@@ -43,13 +44,13 @@ class FiddlerQwen3Moe:
     # -----------------------------
     def __init__(self, args):
         self.dtype = torch.bfloat16
-        self.dev = torch.device("cuda")
+        self.dev = torch.device(DEVICE)
 
         # HF model
         base = transformers.Qwen3MoeForCausalLM.from_pretrained(
             args.model,
             torch_dtype=self.dtype,
-            device_map="cuda",
+            device_map=DEVICE,
             use_cache=True,
         )
         self.lm_head = base.lm_head
@@ -310,7 +311,7 @@ class FiddlerQwen3Moe:
     # -----------------------------
     def _load_expert(self, layer_id: int, expert_id: int):
         path = f"{self.expert_path}/layer{layer_id}_expert{expert_id}.pt"
-        return torch.load(path, map_location="cuda", weights_only=False)
+        return torch.load(path, map_location=DEVICE, weights_only=False)
 
     def _run_self_attention(self, layer, hidden_states, position_ids, position_embeddings=None, cache_position=None, output_attentions=False, use_cache=True):
         if position_embeddings is None:
