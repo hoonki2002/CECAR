@@ -1,6 +1,7 @@
 from collections import deque, Counter, defaultdict
 from typing import Optional, Union, List
 import torch
+from device import DEVICE
 import torch.nn as nn
 import numpy as np
 import torch.nn.functional as F
@@ -117,10 +118,10 @@ class CachePolicyWrapper:
             import torch
             if isinstance(expert_ids, list):
                 scores = [self.cache_policy.get_eviction_score(layer_id, eid) for eid in expert_ids]
-                return torch.tensor(scores, device='cuda')
+                return torch.tensor(scores, device=DEVICE)
             else:
-                scores = [self.cache_policy.get_eviction_score(layer_id, eid.item()) for eid in expert_ids]
-                return torch.tensor(scores, device='cuda')
+                scores = [self.cache_policy.get_eviction_score(layer_id, eid) for eid in expert_ids.tolist()]
+                return torch.tensor(scores, device=DEVICE)
 
     def get_cached_expert_ids_tensor(self, layer_idx):
         """
@@ -131,7 +132,7 @@ class CachePolicyWrapper:
         else:
             import torch
             ids = self.get_cached_expert_ids(layer_idx)
-            return torch.tensor(ids, device='cuda', dtype=torch.long)
+            return torch.tensor(ids, device=DEVICE, dtype=torch.long)
 
     def contains(self, layer_id, expert_id):
         return expert_id in self.policy[layer_id]
@@ -344,7 +345,7 @@ class UnifiedLRUCache:
         expert_layer = self.cache.pop(to_evict)
 
         path = f"{self.expert_path}/layer{layer_id}_expert{expert_id}.pt"
-        state_dict = torch.load(path, map_location="cuda", weights_only=True)
+        state_dict = torch.load(path, map_location=DEVICE, weights_only=True)
         expert_layer.load_state_dict(state_dict)
 
         self.cache[(layer_id, expert_id)] = expert_layer
@@ -395,7 +396,7 @@ class UnifiedLRUCache:
         expert_layer = self.cache.pop(to_evict)
 
         path = f"{self.expert_path}/layer{layer_id}_expert{expert_id}.pt"
-        state_dict = torch.load(path, map_location="cuda", weights_only=True)
+        state_dict = torch.load(path, map_location=DEVICE, weights_only=True)
         expert_layer.load_state_dict(state_dict)
 
         self.cache[(layer_id, expert_id)] = expert_layer
@@ -599,7 +600,7 @@ class ArithmeticCache:
         expert_layer = self.cache[layer_id].pop(to_evict)
         
         path = f"{self.expert_path}/layer{layer_id}_expert{expert_id}.pt"
-        state_dict = torch.load(path, map_location="cuda", weights_only=True)
+        state_dict = torch.load(path, map_location=DEVICE, weights_only=True)
         expert_layer.load_state_dict(state_dict)
 
         self.cache[layer_id][expert_id] = expert_layer
@@ -699,7 +700,7 @@ class UnifiedArithmeticCache:
         expert_layer = self.global_cache.pop(to_evict)
 
         path = f"{self.expert_path}/layer{layer_id}_expert{expert_id}.pt"
-        state_dict = torch.load(path, map_location="cuda", weights_only=True)
+        state_dict = torch.load(path, map_location=DEVICE, weights_only=True)
         expert_layer.load_state_dict(state_dict)
 
         self.global_cache[key] = expert_layer
@@ -787,7 +788,7 @@ class ArithmeticCache:
         expert_layer = self.cache[layer_id].pop(to_evict)
         
         path = f"{self.expert_path}/layer{layer_id}_expert{expert_id}.pt"
-        state_dict = torch.load(path, map_location="cuda", weights_only=True)
+        state_dict = torch.load(path, map_location=DEVICE, weights_only=True)
         expert_layer.load_state_dict(state_dict)
 
         self.cache[layer_id][expert_id] = expert_layer
@@ -873,7 +874,7 @@ class MixtureCache:
         self.order[layer_id].append(expert_id)
         expert_layer = self.cache[layer_id].pop(to_evict)
         path = f"{self.expert_path}/layer{layer_id}_expert{expert_id}.pt"
-        state_dict = torch.load(path, map_location="cuda", weights_only=True)
+        state_dict = torch.load(path, map_location=DEVICE, weights_only=True)
         expert_layer.load_state_dict(state_dict)
         self.cache[layer_id][expert_id] = expert_layer
 
@@ -951,7 +952,7 @@ class VictimCache:
         expert_layer = self.cache.pop(to_evict)
 
         path = f"{self.expert_path}/layer{layer_id}_expert{expert_id}.pt"
-        state_dict = torch.load(path, map_location="cuda", weights_only=True)
+        state_dict = torch.load(path, map_location=DEVICE, weights_only=True)
         expert_layer.load_state_dict(state_dict)
 
         self.add(layer_id, expert_id, expert_layer)
@@ -1015,7 +1016,7 @@ class LockupCache:
         expert_layer = self.cache[layer_id].pop(evict_candidate)
 
         path = f"{self.expert_path}/layer{layer_id}_expert{expert_id}.pt"
-        state_dict = torch.load(path, map_location="cuda", weights_only=True)
+        state_dict = torch.load(path, map_location=DEVICE, weights_only=True)
         expert_layer.load_state_dict(state_dict)
 
         self.cache[layer_id][expert_id] = expert_layer
@@ -1087,7 +1088,7 @@ class UnifiedLockupCache:
         expert_layer = self.cache.pop(evict_candidate)
 
         path = f"{self.expert_path}/layer{layer_id}_expert{expert_id}.pt"
-        state_dict = torch.load(path, map_location="cuda", weights_only=True)
+        state_dict = torch.load(path, map_location=DEVICE, weights_only=True)
         expert_layer.load_state_dict(state_dict)
 
         self.cache[(layer_id, expert_id)] = expert_layer
@@ -1207,11 +1208,11 @@ class MLCache:
         self.ffn_model_path = ffn_model_path
         self.cache = [{} for _ in range(n_layers)] 
         self.cache_size = [cache_size] * n_layers
-        self.eviction_models = [EvictionScorer(num_experts=self.num_experts).to("cuda") for _ in range(n_layers)]
+        self.eviction_models = [EvictionScorer(num_experts=self.num_experts).to(DEVICE) for _ in range(n_layers)]
         self.n_layers = n_layers
         self.first_k_dense_replace = 1
-        self.lru_scores = [torch.zeros((1, self.num_experts), device='cuda') for _ in range(n_layers)]
-        self.lfu_scores = [torch.zeros((1, self.num_experts), device='cuda') for _ in range(n_layers)]
+        self.lru_scores = [torch.zeros((1, self.num_experts), device=DEVICE) for _ in range(n_layers)]
+        self.lfu_scores = [torch.zeros((1, self.num_experts), device=DEVICE) for _ in range(n_layers)]
         self.scores = torch.zeros((1,self.num_experts))
         self.init_eviction_models()
         self.sorted_experts = [deque() for _ in range(n_layers)]
@@ -1228,7 +1229,7 @@ class MLCache:
         lru_score = 1.0 / (lru + 1e-6)              
         lfu_score = lfu / (lfu.max() + 1e-6)        
 
-        x = torch.cat([lru_score.squeeze(0), lfu_score.squeeze(0)], dim=0).to(torch.float32).cuda()  
+        x = torch.cat([lru_score.squeeze(0), lfu_score.squeeze(0)], dim=0).to(torch.float32).to(DEVICE)  
     
         scores = self.eviction_models[layer_id](x)  
         sorted_eids = torch.argsort(scores, descending=True).tolist()
@@ -1243,7 +1244,7 @@ class MLCache:
             path = f"{self.ffn_model_path}/base_layer{i}.pt"
             if not os.path.exists(path):
                 raise FileNotFoundError(f"FFN eviction model not found: {path}")
-            state_dict = torch.load(path, map_location="cuda", weights_only=True)
+            state_dict = torch.load(path, map_location=DEVICE, weights_only=True)
             self.eviction_models[i].load_state_dict(state_dict)
             self.eviction_models[i].eval()
 
@@ -1293,16 +1294,16 @@ class MLCacheV2:
         self.first_k_dense_replace = 1
 
         self.eviction_models = [
-            MultiEvictionScorer(input_dim=2, hidden_dim=32, num_layers=3).to("cuda")
+            MultiEvictionScorer(input_dim=2, hidden_dim=32, num_layers=3).to(DEVICE)
             for _ in range(self.n_layers)
         ]
 
-        self.lru_scores = [torch.zeros((self.num_experts,), device="cuda") for _ in range(self.n_layers)]
-        self.lfu_scores = [torch.zeros((self.num_experts,), device="cuda") for _ in range(self.n_layers)]
+        self.lru_scores = [torch.zeros((self.num_experts,), device=DEVICE) for _ in range(self.n_layers)]
+        self.lfu_scores = [torch.zeros((self.num_experts,), device=DEVICE) for _ in range(self.n_layers)]
 
-        self.score_short = [torch.zeros((self.num_experts,), device="cuda") for _ in range(self.n_layers)]
-        self.score_long  = [torch.zeros((self.num_experts,), device="cuda") for _ in range(self.n_layers)]
-        self.blended_scores = [torch.zeros((self.num_experts,), device="cuda") for _ in range(self.n_layers)]
+        self.score_short = [torch.zeros((self.num_experts,), device=DEVICE) for _ in range(self.n_layers)]
+        self.score_long  = [torch.zeros((self.num_experts,), device=DEVICE) for _ in range(self.n_layers)]
+        self.blended_scores = [torch.zeros((self.num_experts,), device=DEVICE) for _ in range(self.n_layers)]
 
         self.blend_weights = []
         for cs in self.cache_size:
@@ -1314,7 +1315,7 @@ class MLCacheV2:
             self.blend_weights.append((float(w1), float(w2)))
 
         self.cache_mask = [
-            torch.zeros((self.num_experts,), dtype=torch.bool, device="cuda")
+            torch.zeros((self.num_experts,), dtype=torch.bool, device=DEVICE)
             for _ in range(self.n_layers)
         ]
 
@@ -1339,9 +1340,9 @@ class MLCacheV2:
         lru += 1.0
 
         if isinstance(routed_experts, torch.Tensor):
-            idx = routed_experts.to(device="cuda", dtype=torch.long).flatten()
+            idx = routed_experts.to(device=DEVICE, dtype=torch.long).flatten()
         else:
-            idx = torch.as_tensor(routed_experts, device="cuda", dtype=torch.long).flatten()
+            idx = torch.as_tensor(routed_experts, device=DEVICE, dtype=torch.long).flatten()
 
         if idx.numel() > 0:
             lru[idx] = 1.0
@@ -1419,7 +1420,7 @@ class MLCacheV2:
             path = f"{self.ffn_model_path}/base_layer{i}.pt"
             if not os.path.exists(path):
                 raise FileNotFoundError(f"FFN eviction model not found: {path}")
-            state_dict = torch.load(path, map_location="cuda", weights_only=True)
+            state_dict = torch.load(path, map_location=DEVICE, weights_only=True)
             self.eviction_models[i].load_state_dict(state_dict)
             self.eviction_models[i].eval()
 
@@ -1493,9 +1494,9 @@ class MLCacheV2:
         """
         layer_id = int(layer_id)
         if isinstance(expert_ids, list):
-            expert_ids = torch.tensor(expert_ids, device="cuda", dtype=torch.long)
+            expert_ids = torch.tensor(expert_ids, device=DEVICE, dtype=torch.long)
         else:
-            expert_ids = expert_ids.to(device="cuda", dtype=torch.long)
+            expert_ids = expert_ids.to(device=DEVICE, dtype=torch.long)
         return self.blended_scores[layer_id][expert_ids]
 
     def get_cached_expert_ids_tensor(self, layer_id: int) -> torch.Tensor:
@@ -1636,7 +1637,7 @@ class VirtualCache:
                 for _ in range(batch_size)
             ]
             self.eviction_models = [
-                MultiEvictionScorer(input_dim=2, hidden_dim=32, num_layers=3).to("cuda")
+                MultiEvictionScorer(input_dim=2, hidden_dim=32, num_layers=3).to(DEVICE)
                 for _ in range(n_layers)
             ]
             self._load_eviction_models()
@@ -1688,7 +1689,7 @@ class VirtualCache:
 
             if os.path.exists(model_path):
                 self.eviction_models[layer_id].load_state_dict(
-                    torch.load(model_path, map_location="cuda", weights_only=True)
+                    torch.load(model_path, map_location=DEVICE, weights_only=True)
                 )
                 self.eviction_models[layer_id].eval()
                 loaded_count += 1
@@ -1774,7 +1775,7 @@ class VirtualCache:
         features = torch.stack([
             lru_score.squeeze(0),
             lfu_score.squeeze(0)
-        ], dim=-1).to(torch.float32).cuda()
+        ], dim=-1).to(torch.float32).to(DEVICE)
 
         with torch.no_grad():
             score_short, score_long = self.eviction_models[layer_id](features)

@@ -11,6 +11,7 @@ from torch.nn.utils.rnn import pad_sequence
 import transformers
 
 from utils_cache import CachePolicyWrapper
+from device import DEVICE
 
 # -----------------------------------------------------------------------------
 # Logging / warnings
@@ -47,12 +48,12 @@ class FiddlerOlmoe:
     # -----------------------------
     def __init__(self, args):
         self.dtype = torch.bfloat16
-        self.dev = torch.device("cuda")
+        self.dev = torch.device(DEVICE)
 
         base = transformers.OlmoeForCausalLM.from_pretrained(
             args.model,
             torch_dtype=self.dtype,
-            device_map="cuda",
+            device_map=DEVICE,
             use_cache=True,
         )
         self.lm_head = base.lm_head
@@ -260,7 +261,7 @@ class FiddlerOlmoe:
     # -----------------------------
     def _load_expert(self, layer_id: int, expert_id: int):
         path = f"{self.expert_path}/layer{layer_id}_expert{expert_id}.pt"
-        return torch.load(path, map_location="cuda", weights_only=False)
+        return torch.load(path, map_location=DEVICE, weights_only=False)
 
     def _execute_prefill(self, layer_id, hidden_flat, selected_experts, selected_weights, keep_mask=None):
         """
@@ -394,12 +395,13 @@ class FiddlerOlmoe:
 
         ranking = torch.argsort(z_sel[0], descending=True).tolist()
         cached_set = set(self.expert_cache.get_cached_expert_ids(layer_id))
+        w_row = w_raw[0].tolist()   # one device sync, not one .item() per kept expert (as Qwen3_30B_A3B.py does)
 
         kept_e, kept_w = [], []
         for rank, e in enumerate(ranking):
             if rank < self.topk_threshold or (e in cached_set):
                 kept_e.append(e)
-                kept_w.append(w_raw[0, e].item())
+                kept_w.append(w_row[e])
             if len(kept_e) == 8:
                 break
 

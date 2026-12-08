@@ -36,6 +36,7 @@ import transformers
 from transformers.cache_utils import DynamicCache
 
 from utils_cache import CachePolicyWrapper
+from device import DEVICE
 
 
 # -----------------------------------------------------------------------------
@@ -134,10 +135,10 @@ class FiddlerDeepseek:
     # -------------------------
     def __init__(self, args: Any):
         self.dtype = torch.bfloat16
-        self.dev = torch.device("cuda")
+        self.dev = torch.device(DEVICE)
 
         # ---- load model
-        kwargs = dict(device_map="cuda", trust_remote_code=True, use_cache=True)
+        kwargs = dict(device_map=DEVICE, trust_remote_code=True, use_cache=True)
         try:
             full_model = transformers.AutoModelForCausalLM.from_pretrained(args.model, dtype=self.dtype, **kwargs)
         except TypeError:
@@ -272,11 +273,11 @@ class FiddlerDeepseek:
     # -------------------------
     def _load_routed_expert_layer(self, layer_idx: int, expert_idx: int) -> torch.nn.Module:
         path = f"{self.expert_path}/layer{layer_idx}_expert{expert_idx}.pt"
-        return torch.load(path, map_location="cuda", weights_only=False)
+        return torch.load(path, map_location=DEVICE, weights_only=False)
 
     def _load_shared_expert_layer(self, layer_idx: int) -> torch.nn.Module:
         path = f"{self.shared_expert_path}/layer{layer_idx}_shared_expert.pt"
-        return torch.load(path, map_location="cuda", weights_only=False)
+        return torch.load(path, map_location=DEVICE, weights_only=False)
 
     # -------------------------
     # Tokenize + sampling
