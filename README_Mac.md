@@ -2,6 +2,17 @@
 
 `./inference` also runs on Apple silicon, on the GPU (PyTorch's MPS backend) or on the CPU. Everything else is as in [README.md](README.md); this page lists only what differs on a Mac.
 
+## Videos
+
+A series that runs this port on an M5 Mac with 24 GB, filmed from this branch (more episodes to come):
+
+- English: [CECAR on Apple Silicon](https://www.youtube.com/playlist?list=PLPtFFpkR9vzA)
+  - Ep. 1, Why MoE models need an expert cache: https://youtu.be/TeGLwTm4UUg
+  - Shorts: https://youtu.be/9OPH1P67c08, https://youtu.be/ZtCh9fcAj50, https://youtu.be/KwvdxfYsFyE
+- Hindi (Hinglish): [Apple Silicon पर CECAR](https://www.youtube.com/playlist?list=PLLzNSRD5YjHg)
+  - Ep. 1, बड़े model को expert cache की ज़रूरत क्यों: https://youtu.be/O3itgvQc3PQ
+  - Shorts: https://youtu.be/4h2m8OhtcBY, https://youtu.be/BbN6MoJrWW0
+
 ## Setup
 
 Install the default PyTorch wheel (no CUDA index URL), then the requirements:
